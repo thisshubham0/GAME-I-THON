@@ -10,7 +10,7 @@ Yulipop Snack Rush is a fast, mobile-friendly side-scrolling game inspired by th
 
 **Playable Link:** `https://thisshubham0.github.io/GAME-I-THON`  
 **Repository:** `https://github.com/thisshubham0/GAME-I-THON.git`  
-**Presentation:** `<>`
+**Presentation:** `<https://docs.google.com/presentation/d/18z6xLSWtBcCKTxoDp_pU9eVyEyFtu367/edit?usp=drive_link&ouid=106870397643226369322&rtpof=true&sd=true>`
 
 ---
 
