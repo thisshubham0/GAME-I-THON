@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090b1a">
+  <title>Yulipop Snack Rush — Christmas Voice Arcade</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Full-viewport live game canvas (menu attract mode + gameplay)-->
+  <canvas id="game" aria-label="Yulipop Snack Rush game canvas"></canvas>
+
+  <!-- Subtle atmospheric scanline overlay (hidden in Performance mode) -->
+  <div id="scanlines" aria-hidden="true"></div>
+
+  <!-- Non-blocking toast feedback -->
+  <div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+  <!-- Subtle touch hints shown briefly on touch devices during gameplay -->
+  <div id="touchHints" class="hidden" aria-hidden="true">
+    <span class="touch-pill left">HOLD TO RUN</span>
+    <span class="touch-pill right">TAP TO JUMP · HOLD LONG</span>
+  </div>
+
+  <!-- ===== GAMEPLAY HUD (lightweight translucent panels, zero blur for 60fps mobile) ===== -->
+  <header id="hud" class="hidden">
+    <div class="hud-left">
+      <div class="hud-panel hud-vital">
+        <div class="hud-label-row">
+          <span class="hud-label">STATUS</span>
+          <span id="levelText" class="hud-chip">LVL 1/5</span>
+        </div>
+        <div class="vital-row">
+          <div id="lives" class="lives-row" aria-label="Lives"></div>
+          <div id="fizzBadge" class="fizz-pill hidden" aria-label="Fizz Power active">
+            <span class="fizz-dot"></span>
+            <span>FIZZ</span>
+            <span class="fizz-track"><i id="fizzFill"></i></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-panel hud-score">
+        <span class="hud-label">YOUR SCORE</span>
+        <div class="hud-num-row">
+          <b id="score" class="hud-num">0</b>
+          <span id="comboBadge" class="combo-pill hidden">x2</span>
+        </div>
+      </div>
+
+      <div class="hud-panel hud-snacks">
+        <span class="hud-label">SNACKS</span>
+        <div class="hud-num-row">
+          <svg class="hud-ico cyan" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 2.5l2.4 5 5.6.7-4.1 3.9 1.1 5.4L12 14.8l-5 2.7 1.1-5.4L4 8.2l5.6-.7L12 2.5z" fill="currentColor"/>
+          </svg>
+          <b id="snacks" class="hud-num cyan">0</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <div class="hud-panel hud-progress">
+        <div class="hud-label-row">
+          <span class="hud-label">ROUTE</span>
+          <span id="distance" class="hud-dist">0 m</span>
+        </div>
+        <div class="route-track">
+          <i id="progressBar" class="route-fill"></i>
+          <i id="progressDot" class="route-dot"></i>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="soundHudBtn" class="hud-btn" data-action="sound" aria-label="Toggle sound" title="Toggle sound (M)">
+          <svg class="ico-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+            <path d="M19 5a9.5 9.5 0 0 1 0 14"/>
+          </svg>
+          <svg class="ico-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+            <line x1="22" y1="9" x2="16" y2="15"/>
+            <line x1="16" y1="9" x2="22" y2="15"/>
+          </svg>
+        </button>
+        <button id="restartBtn" class="hud-btn" aria-label="Restart level" title="Restart level (R)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+            <polyline points="3 3 3 8 8 8"/>
+          </svg>
+        </button>
+        <button id="pauseBtn" class="hud-btn accent" aria-label="Pause game" title="Pause (P)">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="5" width="4.5" height="14" rx="1.5"/>
+            <rect x="13.5" y="5" width="4.5" height="14" rx="1.5"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bottom Floating Microphone Visualizer Dock -->
+  <div id="micDock" class="hidden" aria-live="off">
+    <div class="mic-head">
+      <div class="mic-title-group">
+        <svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="2" width="6" height="11" rx="3"/>
+          <path d="M5 10a7 7 0 0 0 14 0"/>
+          <line x1="12" y1="17" x2="12" y2="22"/>
+          <line x1="8" y1="22" x2="16" y2="22"/>
+        </svg>
+        <span class="hud-label">MICROPHONE LEVEL</span>
+      </div>
+      <span id="micStatus" class="status-pill idle">KEYS / TOUCH</span>
+    </div>
+    <div class="meter-wrap">
+      <div id="meter" class="meter-bars" role="meter" aria-label="Microphone volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+      <div class="meter-markers" aria-hidden="true">
+        <span style="left:8%">WALK</span>
+        <span style="left:25%">RUN</span>
+        <span style="left:50%">JUMP</span>
+        <span style="left:75%">SHOUT</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MAIN MENU (Pro Cyberpunk Glass Interface over Live Skyline) ===== -->
+  <section id="menu" class="screen menu-screen">
+    <div class="menu-topbar">
+      <div class="brand-chip glass-lite">
+        <span class="brand-dot"></span>
+        <span class="brand-chip-name">YULIPOP</span>
+        <span class="brand-sep"></span>
+        <span class="brand-chip-sub">CHRISTMAS EDITION</span>
+      </div>
+      <div class="top-chips">
+        <div class="glass-lite mini-chip" title="High Score">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#ffb347" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+            <path d="M4 22h16"/>
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+          </svg>
+          <span>BEST <b id="menuBest">0</b></span>
+        </div>
+        <div class="glass-lite mini-chip" id="menuMicChip">
+          <span id="menuMicDot" class="pulse-dot"></span>
+          <span id="menuMicText">VOICE READY</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="menu-stage">
+      <!-- Left/Center Futuristic Hero Emblem & Title -->
+      <div class="hero-block">
+        <div class="emblem-stage" aria-hidden="true">
+          <div class="ring-outer"></div>
+          <div class="ring-mid"></div>
+          <div class="ring-arc"></div>
+          <div class="hero-can-wrap">
+            <!-- Original Made-In-Code Brand Logo: YULIPOP Cyber Soda Can -->
+            <svg class="hero-can" viewBox="0 0 120 176" fill="none">
+              <defs>
+                <linearGradient id="canBody" x1="18" y1="20" x2="102" y2="156" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ff6ec7"/>
+                  <stop offset="48%" stop-color="#9b5cff"/>
+                  <stop offset="100%" stop-color="#24c8ff"/>
+                </linearGradient>
+                <linearGradient id="canShine" x1="22" y1="30" x2="54" y2="148" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.52"/>
+                  <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+                </linearGradient>
+                <linearGradient id="canRim" x1="18" y1="0" x2="102" y2="0" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#8da0d4"/>
+                  <stop offset="35%" stop-color="#ffffff"/>
+                  <stop offset="72%" stop-color="#a8c9ff"/>
+                  <stop offset="100%" stop-color="#5d6ca8"/>
+                </linearGradient>
+                <linearGradient id="boltGrad" x1="40" y1="54" x2="82" y2="122" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#fff8d6"/>
+                  <stop offset="100%" stop-color="#ff9b3d"/>
+                </linearGradient>
+              </defs>
+              <!-- Soft aura behind can -->
+              <ellipse cx="60" cy="88" rx="46" ry="70" fill="#9b5cff" opacity="0.22"/>
+              <!-- Pull tab & lid -->
+              <rect x="44" y="6" width="32" height="10" rx="5" fill="#dfe8ff"/>
+              <path d="M26 24C26 17 41 12 60 12C79 12 94 17 94 24L98 32H22L26 24Z" fill="url(#canRim)"/>
+              <!-- Main body -->
+              <rect x="20" y="30" width="80" height="118" rx="12" fill="url(#canBody)"/>
+              <!-- Cyber diagonal sheen & stripe -->
+              <path d="M20 96L100 58V78L20 116V96Z" fill="#ffffff" opacity="0.16"/>
+              <path d="M20 118L100 80V88L20 126V118Z" fill="#40e8ff" opacity="0.48"/>
+              <rect x="26" y="34" width="22" height="110" rx="8" fill="url(#canShine)"/>
+              <!-- Festive Cyber Star Burst emblem -->
+              <path d="M60 40l2.8 6.4 6.7.8-5 4.6 1.4 6.6L60 55l-5.9 3.4 1.4-6.6-5-4.6 6.7-.8L60 40z" fill="#ffe27a"/>
+              <!-- Bold 'Y' Brand Mark -->
+              <path d="M40 72H52L60 88L68 72H80L66 99V124H54V99L40 72Z" fill="#ffffff"/>
+              <path d="M40 72H52L60 88L68 72H80L66 99V124H54V99L40 72Z" stroke="url(#boltGrad)" stroke-width="2" stroke-linejoin="round" opacity="0.8"/>
+              <!-- Fizz Bubbles -->
+              <circle cx="38" cy="126" r="3.5" fill="#fff" opacity="0.7"/>
+              <circle cx="84" cy="116" r="4" fill="#40e8ff" opacity="0.85"/>
+              <circle cx="77" cy="132" r="2.5" fill="#fff" opacity="0.65"/>
+              <circle cx="37" cy="54" r="2.6" fill="#40e8ff" opacity="0.75"/>
+              <!-- Bottom metallic rim -->
+              <path d="M22 146H98L93 158C91 162 77 166 60 166C43 166 29 162 27 158L22 146Z" fill="url(#canRim)"/>
+              <!-- Thin crisp cyber outline -->
+              <rect x="20" y="30" width="80" height="118" rx="12" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="hero-copy">
+          <div class="hero-kicker">
+            <span class="kicker-bar"></span>
+            VOICE-CONTROLLED CYBER ARCADE
+          </div>
+          <h1 class="hero-title">
+            <span class="title-main">YULIPOP</span>
+            <span class="title-sub">SNACK RUSH</span>
+          </h1>
+          <p class="hero-tagline">
+            Hum to walk, shout to leap across neon rooftops, and deliver the Christmas snack drop.
+          </p>
+        </div>
+      </div>
+
+      <!-- Right Floating Glass Command Dock -->
+      <div class="command-dock card">
+        <div class="dock-head">
+          <div>
+            <div class="dock-eyebrow">VOICE RUSH</div>
+            <div class="dock-sub">CONTROL THE GAME WITH YOUR VOICE</div>
+          </div>
+          <span class="status-pill online">ONLINE</span>
+        </div>
+
+        <button class="btn primary play-btn" data-action="play">
+          <svg class="btn-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M7 4.8c0-1 1.1-1.6 2-1.1l11 6.7c.9.5.9 1.7 0 2.2l-11 6.7c-.9.5-2-.1-2-1.1V4.8z"/>
+          </svg>
+          <span>PLAY NOW</span>
+        </button>
+
+        <div class="dock-grid">
+          <button class="btn angled-btn" data-action="help">
+            <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/>
+              <circle cx="12" cy="17" r=".6" fill="currentColor"/>
+            </svg>
+            <span>HOW TO PLAY</span>
+          </button>
+
+          <button class="btn angled-btn" data-action="settings">
+            <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="21" x2="4" y2="14"/>
+              <line x1="4" y1="10" x2="4" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="12"/>
+              <line x1="12" y1="8" x2="12" y2="3"/>
+              <line x1="20" y1="21" x2="20" y2="16"/>
+              <line x1="20" y1="12" x2="20" y2="3"/>
+              <line x1="2" y1="14" x2="6" y2="14"/>
+              <line x1="10" y1="8" x2="14" y2="8"/>
+              <line x1="18" y1="16" x2="22" y2="16"/>
+            </svg>
+            <span>SETTINGS</span>
+          </button>
+
+          <button class="btn angled-btn" data-action="sound">
+            <svg class="btn-ico ico-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+            </svg>
+            <svg class="btn-ico ico-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+              <line x1="22" y1="9" x2="16" y2="15"/>
+              <line x1="16" y1="9" x2="22" y2="15"/>
+            </svg>
+            <span class="soundLabel">SOUND: ON</span>
+          </button>
+
+          <button class="btn angled-btn" data-action="keys">
+            <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="6" width="20" height="12" rx="3"/>
+              <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>
+            </svg>
+            <span>KEYS / TOUCH</span>
+          </button>
+        </div>
+
+        <div class="dock-footer">
+          <span>5 NEON LEVELS</span>
+          <span class="dot-sep"></span>
+          <span>MIC OR TOUCH</span>
+          <span class="dot-sep"></span>
+          <span>ZERO ASSETS</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== HOW TO PLAY ===== -->
+  <section id="help" class="screen hidden">
+    <div class="card modal wide">
+      <div class="modal-head">
+        <div>
+          <span class="dock-eyebrow">MISSION BRIEF</span>
+          <h2>HOW TO PLAY</h2>
+        </div>
+        <button class="icon-close" data-action="menu" aria-label="Close">×</button>
+      </div>
+
+      <div class="voice-tiers">
+        <div class="tier-card">
+          <div class="tier-bars"><i class="on"></i><i></i><i></i><i></i></div>
+          <b>HUM</b>
+          <small>Walk</small>
+        </div>
+        <div class="tier-card">
+          <div class="tier-bars"><i class="on"></i><i class="on"></i><i></i><i></i></div>
+          <b>TALK</b>
+          <small>Run</small>
+        </div>
+        <div class="tier-card">
+          <div class="tier-bars"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div>
+          <b>CALL</b>
+          <small>Jump</small>
+        </div>
+        <div class="tier-card hot">
+          <div class="tier-bars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+          <b>SHOUT</b>
+          <small>Long Jump</small>
+        </div>
+      </div>
+
+      <div class="legend-grid">
+        <div class="legend-item">
+          <span class="legend-swatch amber"></span>
+          <div><b>Cyber Cookie</b><small>+10 pts · Combo boost</small></div>
+        </div>
+        <div class="legend-item">
+          <span class="legend-swatch pink"></span>
+          <div><b>Neon Candy Cane</b><small>+15 pts · Combo boost</small></div>
+        </div>
+        <div class="legend-item">
+          <span class="legend-swatch violet"></span>
+          <div><b>Yulipop Can</b><small>5s Fizz Shield + Magnet</small></div>
+        </div>
+        <div class="legend-item">
+          <span class="legend-swatch cyan"></span>
+          <div><b>Holo Gift Box</b><small>+50 bonus points</small></div>
+        </div>
+      </div>
+
+      <div class="ctrl-strip">
+        <div><b>KEYS:</b> → / D Run · Space / W Jump · ↑ / Shift Long Jump · P Pause · R Retry</div>
+        <div><b>TOUCH:</b> Hold left side to run · Tap right to jump · Hold right for long jump</div>
+      </div>
+
+      <p class="tip-line">Silence stops the runner on a platform. Audio is processed locally in your browser — never recorded or uploaded.</p>
+
+      <div class="modal-actions">
+        <button class="btn" data-action="menu">BACK</button>
+        <button class="btn primary" data-action="play">PLAY NOW</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== SETTINGS ===== -->
+  <section id="settings" class="screen hidden">
+    <div class="card modal">
+      <div class="modal-head">
+        <div>
+          <span class="dock-eyebrow">SYSTEM CONFIG</span>
+          <h2>SETTINGS</h2>
+        </div>
+        <button class="icon-close" data-action="backFromSettings" aria-label="Close">×</button>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label">CONTROL MODE</span>
+        <div class="seg-toggle" role="group" aria-label="Control mode">
+          <button id="modeVoiceBtn" class="seg-btn active" data-action="modeVoice">VOICE + KEYS</button>
+          <button id="modeKeysBtn" class="seg-btn" data-action="modeKeys">KEYS / TOUCH</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label-row">
+          <span class="setting-label">MIC SENSITIVITY</span>
+          <b id="sensVal" class="val-chip">1.4×</b>
+        </div>
+        <input id="sens" type="range" min="0.5" max="3" step="0.1" value="1.4" aria-label="Microphone sensitivity">
+        <div id="settingsMeter" class="meter-bars compact" aria-hidden="true"></div>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label">VISUAL QUALITY</span>
+        <div class="seg-toggle" role="group" aria-label="Visual quality">
+          <button id="gfxHighBtn" class="seg-btn active" data-action="gfxHigh">HIGH GLOW</button>
+          <button id="gfxPerfBtn" class="seg-btn" data-action="gfxPerf">PERFORMANCE</button>
+        </div>
+      </div>
+
+      <div class="setting-split">
+        <button class="btn" data-action="sound"><span class="soundLabel">SOUND: ON</span></button>
+        <button class="btn" data-action="recalibrate">RECALIBRATE MIC</button>
+      </div>
+
+      <div class="modal-actions">
+        <button id="resetBestBtn" class="btn danger-ghost" data-action="resetBest">RESET BEST</button>
+        <button class="btn primary" data-action="backFromSettings">DONE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== MIC CALIBRATION ===== -->
+  <section id="calibrate" class="screen hidden">
+    <div class="card modal center-modal">
+      <div class="cal-ring-wrap" aria-hidden="true">
+        <svg class="cal-svg" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="48" stroke="rgba(255,255,255,0.14)" stroke-width="6" fill="none"/>
+          <circle id="calArc" cx="60" cy="60" r="48" stroke="#40e8ff" stroke-width="6" stroke-linecap="round"
+                  fill="none" stroke-dasharray="301.6" stroke-dashoffset="301.6" transform="rotate(-90 60 60)"/>
+        </svg>
+        <svg class="cal-mic-center" viewBox="0 0 24 24" fill="none" stroke="#40e8ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="2" width="6" height="11" rx="3"/>
+          <path d="M5 10a7 7 0 0 0 14 0"/>
+          <line x1="12" y1="17" x2="12" y2="22"/>
+          <line x1="8" y1="22" x2="16" y2="22"/>
+        </svg>
+      </div>
+      <h2 id="calTitle">STAY QUIET…</h2>
+      <p id="calText">Measuring background noise so your voice triggers cleanly.</p>
+      <div id="calMeter" class="meter-bars compact" aria-hidden="true"></div>
+      <div class="modal-actions stack">
+        <button id="skipMic" class="btn primary" data-action="keys">PLAY WITH KEYS OR TOUCH</button>
+        <button class="btn" data-action="menu">CANCEL</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== PAUSE ===== -->
+  <section id="pause" class="screen hidden">
+    <div class="card modal center-modal">
+      <span class="dock-eyebrow">SYSTEM PAUSED</span>
+      <h2>PAUSED</h2>
+      <div class="setting-row left-align">
+        <div class="setting-label-row">
+          <span class="setting-label">MIC SENSITIVITY</span>
+          <b id="sensQuickVal" class="val-chip">1.4×</b>
+        </div>
+        <input id="sensQuick" type="range" min="0.5" max="3" step="0.1" value="1.4" aria-label="Quick microphone sensitivity">
+      </div>
+      <div class="modal-actions stack">
+        <button class="btn primary" data-action="resume">RESUME</button>
+        <div class="setting-split">
+          <button class="btn" data-action="settings">SETTINGS</button>
+          <button class="btn" data-action="sound"><span class="soundLabel">SOUND: ON</span></button>
+        </div>
+        <div class="setting-split">
+          <button class="btn" data-action="retryLevel">RETRY LEVEL</button>
+          <button class="btn" data-action="menu">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== GAME OVER ===== -->
+  <section id="over" class="screen hidden">
+    <div class="card modal center-modal">
+      <span class="status-pill danger">RUN ENDED</span>
+      <h2>GAME OVER</h2>
+      <p id="overText" class="modal-sub">The neon skyline claimed this drop.</p>
+      <div class="stat-grid">
+        <div class="stat-tile"><small>SCORE</small><b id="overScore">0</b></div>
+        <div class="stat-tile"><small>SNACKS</small><b id="overSnacks" class="cyan">0</b></div>
+        <div class="stat-tile"><small>LEVEL</small><b id="overLevel">1/5</b></div>
+        <div class="stat-tile"><small>BEST</small><b id="overBest" class="amber">0</b></div>
+      </div>
+      <span id="overNewBest" class="best-ribbon hidden">NEW HIGH SCORE</span>
+      <div class="modal-actions stack">
+        <button class="btn primary" data-action="retryLevel">RETRY LEVEL</button>
+        <div class="setting-split">
+          <button class="btn" data-action="newRun">LEVEL 1</button>
+          <button class="btn" data-action="menu">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== LEVEL COMPLETE / VICTORY ===== -->
+  <section id="win" class="screen hidden">
+    <div class="card modal center-modal">
+      <span id="winPill" class="status-pill online">SECTOR CLEARED</span>
+      <h2 id="winTitle">LEVEL COMPLETE</h2>
+      <p id="winText" class="modal-sub">Snacks delivered across the rooftop line.</p>
+      <div class="stat-grid">
+        <div class="stat-tile"><small>SCORE</small><b id="winScore">0</b></div>
+        <div class="stat-tile"><small>SNACKS</small><b id="winSnacks" class="cyan">0</b></div>
+        <div class="stat-tile"><small>BONUS</small><b id="winBonus" class="pink">+500</b></div>
+        <div class="stat-tile"><small>BEST</small><b id="winBest" class="amber">0</b></div>
+      </div>
+      <span id="winNewBest" class="best-ribbon hidden">NEW HIGH SCORE</span>
+      <div class="modal-actions stack">
+        <button id="winNextBtn" class="btn primary" data-action="next">NEXT LEVEL</button>
+        <button id="winPlayAgainBtn" class="btn primary hidden" data-action="newRun">PLAY AGAIN</button>
+        <button class="btn" data-action="menu">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="script.js"></script>
+</body>
+</html>
